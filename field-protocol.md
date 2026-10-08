@@ -334,9 +334,22 @@ handler（`0x38860c`，**反编译证实**：`DropOut(scene, &pos, count, ids=�
   `16*4095 ≡ -16 (mod 2^16)`）；`from` 按轴向 `+8` 中心；`speed = b4*16 + (b3>>4)`（取客户端 `C2F#2` 的 `this+56`）。
 - **一次按轴向整段发**；逐格发 + speed=0 会让对方"瞬移到边缘"。
 
-### 8.4 `#14 NotifySysScore` 的 `director_id` = **队伍ID（1..3）**
-- 传对象ID（如第二人 oid=4）会让客户端"我的积分"显示哨兵 `99999999`。
+### 8.4 `#14 NotifySysScore` 条目 = **每名玩家一条**；`director_id` = **本人 objectID**（★第 7 轮修正）
+- 客户端 `CWndMainRank2:UpdateRank`（团战）：条目 `objectID` 先经 `GetPlayerInfo` 取 `manorID` → 按队分组求和，
+  **队伍分 = 队员分之和**；"我的积分" = 条目中 `objectID == directorID` 那条的分数。
+- 旧记录"director_id=队伍ID"是第 6 轮临时凑合（只能让"我的积分"显示队分）；正确做法=每人发一条 + 传本人 objectID。
+- （传陌生人 objectID 时"我的积分"会显示哨兵 `99999999`，见第 6 轮踩坑。）
 
 ### 8.5 计分/归属现状
 - 击杀分/连击分是**每会话各自**的；服务端用 `MATCH.ai_dead_until` **只认第一次 `@ENEMYOUT` 上报**去重
-  （多客户端都会本地杀 AI）。**同队多真人的队伍分聚合**、**击杀归属（killer）**仍待做。
+  （多客户端都会本地杀 AI）。**击杀归属（killer）**仍待做（客户端 `OnDie` 已带 `Killer` 参数，下一步随 overlay 改造上报）。
+- **成员级计分（第 7 轮起）**：初始领地按队内成员**棋盘平摊**（13×13=169 → 85/84）；新领地归 `C2F #12` 上报者
+  （`MATCH.territory_owner`，格→成员 oid）；成员分 = 自己的领地格(×Magic 加成) + 击杀分 + 连击分；队分 = 成员分之和。
+
+### 8.6 结算（W2C #27 `CNotifyBalanceFinished`）名次与类型（★第 7 轮核实）
+- `teamRank` / `playerRank` 服务端传 **0 基**；客户端解包 `+1`（`PrtShellWorld2Client.lua:432`）后直接用。
+- `playerRank` = 本机在**本队成员数组**内的序号（0/1）；写死 0 → 高亮永远落在第一格（"都在一个位置上"）。
+- 结算类型：`0=时间到` / `1=圈完全部领地` / `2=其他人都死亡` / `3=提前结算`（`CommonConstDefine.lua`）。
+- 团队窗口 `CWndSettTeam`：成员列表=本队数组（两人）；高亮 `i == playerRank`（+1 后 1 基）；队分=成员 `m_nAllScore` 之和。
+- 连击分实时 HUD：`#23 prop18 = eSPT32_ComboScore`（属性号表：0=PickUpCoin/1=KillCount/5=MaxComboCount/6=Exp/7=Level/
+  13=MaxAreaScore/16=KillScore/17=AreaScore/18=ComboScore）。
