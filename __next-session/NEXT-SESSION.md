@@ -5,6 +5,7 @@
 
 ## 0. 环境（可能变）
 - 主机 IP：`192.168.31.225`（WLAN），设备 `192.168.31.247:5555`（MuMu）；MT MCP `http://192.168.31.247:8787/mcp`。
+  > ⚠️（补记 2026-10-08）本行为**旧桥接环境**。现改为 **NAT**：宿主固定 `10.0.2.2`、设备 `10.0.2.15`、adb `127.0.0.1:16448`。见 `docs/network-setup.md`。
 - 起服务（**必须用带 Private 防火墙放行规则的 python**，见 `../docs/server-startup.md`）：
   ```powershell
   $py='D:\ai\svc-fusion\project\.conda\python.exe'   # 该 python 在防火墙有 Private+Public Allow

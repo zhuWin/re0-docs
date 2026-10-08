@@ -6,7 +6,9 @@
 D:\粉刷匠大作战\2608新的逆向计划！\V3-1.3.3\Re0_dedicated\Re0_dedicated_server
 ```
 
-把下面的 `<HOST>` 换成**本机在模拟器同网段的 IPv4**（例如 `192.168.92.118`，用 `ipconfig` 查 WLAN 的地址）。
+> **网络（2026-10-08 起改用 NAT）：** 模拟器跑 NAT，宿主在模拟器里**固定为 `10.0.2.2`**，换任何物理 Wi-Fi/热点都不变。
+> 下面的 `<HOST>` 直接用 **`10.0.2.2`**（不要再查 WLAN）；设备 adb = `127.0.0.1:16448`（实例 2）。
+> 详见 [`network-setup.md`](network-setup.md)。
 
 ## 1. 三个进程（各自一个终端；建议 `-u` 无缓冲 + 日志落 `logs\<server>\<server>_<启动时间>.log`）
 
@@ -88,6 +90,7 @@ adb -s <SERIAL> shell "curl -s -m 5 -o /dev/null -w 'HTTP %{http_code}\n' http:/
 - `docs/world-protocol.md`（World TCP）
 - `docs/field-protocol.md`（Field UDP+KCP，**含进图/玩家/移动/领地/排行榜；已补 C2F #12 与心跳**）
 - `docs/client-repack.md`（改包）
+- `docs/network-setup.md`（网络：NAT / 固定 `10.0.2.2` / adb / MT MCP）
 - `docs/playerdb-schema.md`（存档结构）
 - `docs/__next-session/NEXT-SESSION-5.md`（**最新交接**；旧的 1~4 同目录）
 - 开发过程与坑：`Re0_dedicated_server/changelog.md`（最新在最上）

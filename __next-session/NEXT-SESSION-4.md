@@ -132,6 +132,7 @@
 
 ## 5. 环境 / 运维（不变）
 - 主机 WLAN `192.168.31.225`；设备 MuMu `192.168.31.247:5555`。
+  > ⚠️（补记 2026-10-08）本行为**旧桥接环境**。现改为 **NAT**：宿主固定 `10.0.2.2`、设备 `10.0.2.15`。见 `docs/network-setup.md`。
 - 端口 version `18080/tcp`、World `15062/tcp`、Field `15063/udp`。
 - **必须用带 Private 放行规则的 python**：`D:\ai\svc-fusion\project\.conda\python.exe`（msys64 的只有 Public 规则）。
   三个服务各自一个后台任务；**opencode 被关掉时后台任务会一起死**，重进后记得重拉。

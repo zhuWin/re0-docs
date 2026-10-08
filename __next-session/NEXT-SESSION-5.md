@@ -20,6 +20,11 @@
 - **客户端防误判**：`FieldReconnectTime` 3000→**20000**（v5.2；把"心跳偶发晚到"与"真断线"区分开；
   真断线仍会自动重连）。v5.1 曾直接 NOP 重连分支——**过激，已回退**。
 
+- **★联机网络定档（2026-10-08）**：模拟器改 **NAT**（关桥接），宿主在模拟器内固定 `10.0.2.2`、设备 `10.0.2.15`，
+  换物理网络不再改任何 IP。真·Host-Only 桥接被 VBox 内核拒绝（`VERR_INTNET_FLT_IF_NOT_FOUND`，实测）；
+  服务端 `FIELD_HOST` 与 APK 的 DataPath/ServerList 统一指向 `10.0.2.2`。详见 `docs/network-setup.md`。
+  ✅ 2026-10-08 实机验证：`re0_1.3.3_territory_nat.apk` 登录 + 进对局全通（World `#4` 下发 `10.0.2.2:15063`，Field KCP `una=nxt` 正常、心跳/技能/经验/升级均工作）。
+
 ## 1. 客户端补丁现状（`libShellClient.so`）
 - 产物：`V3-1.3.3/native_Gamma/libShellClient.patchedC2.so`
   **当前 md5 = `07cc33c892cfcb06bfa9d84c5608f113`**（= 方案B + 拾取 + 方案C 钩子 + 阈值补丁）。
@@ -39,7 +44,9 @@
   | `0x6C8000+` | bss 扩展（LOAD2 `memsz` +0x10000） | 64KB 领地缓冲（meta@+4/+8，cells@+0x10；批 ≤255） |
 - 报文：`C2F #12` = `[12][u8 n][n×(u8 x,u8 y,u8 op)]`，op `1`=加 / `2`=删。
 - 打包：MT MCP（workspace `4lofbhqn`；源 APK `re0_1.3.3_pickup.apk` → 输出 `re0_1.3.3_territory.apk`）；
-  当前包体为 re0_1.3.3_territory.apk
+  当前包体 `re0_1.3.3_territory_nat.apk`（2026-10-08 NAT 重建：DataPath/ServerList → `http://10.0.2.2:18080`；
+  整包 md5 `bb75a0f1022c8b1e4e984685ab899a03`；`libShellClient.so` 仍为 `07cc33c8…`，字节未变；已 `pm install -r` 安装）。
+  底包 = `re0_1.3.3_territory_newip.apk`（旧 IP `172.20.10.3`），仅改两个 XML 条目。
   安装后**必须删** `files/modules/libShellClient.so` 强制刷新（游戏实际从该模块目录加载 .so）。
   详见 `Re0_dedicated_client/CHANGELOG.md` / `README.md`。
 

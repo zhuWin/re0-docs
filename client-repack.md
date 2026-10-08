@@ -1,7 +1,12 @@
 # 客户端改包联机笔记（MT MCP）
 
 目标：把官方 `粉刷匠大作战_1.3.3.apk` 改成指向本地服务端的包，并跑通登录。
-状态：**已实机跑通**（MuMu Android 12，桥接 192.168.173.0/24），见 `version-check-and-update.md` §9。
+状态：**已实机跑通**（MuMu Android 12）。网络自 2026-10-08 起改为 **NAT（宿主固定 `10.0.2.2`）**，见 [`network-setup.md`](network-setup.md) 与 `version-check-and-update.md` §9。
+
+> **当前底包（2026-10-08）**：拿已含补丁的 `re0_1.3.3_territory_newip.apk`（设备 `/storage/emulated/0/MT2/mcp/`，md5 `4e287e61bc5b3615a44d2fed744dd478`）当底包，
+> 只改 `assets/etc/directory.xml`（`<DataPath>`）与 `assets/etc/client_config.xml`（`<ServerList File>`）两处 URL → `http://10.0.2.2:18080`；
+> **两处放同一个 edit session，一次 build**；`.so` 已在该底包里，无需重加。
+> 产物：`re0_1.3.3_territory_nat.apk`（md5 `bb75a0f1022c8b1e4e984685ab899a03`，已安装）。
 
 ## 1. 结论：用「同包名 + 版本域名重定向」，不用共存改包
 
@@ -28,7 +33,7 @@
 
 在 `assets/etc/client_config.xml` 的 `</Config>` 前插入：
 ```xml
-<ServerList File="http://192.168.173.118:18080/fsj_serverlist.txt"/>
+<ServerList File="http://10.0.2.2:18080/fsj_serverlist.txt"/>
 ```
 依据：native `CGameAppClient::GetServerListPath`（`0x386c00`）在版本服未下发 `server_list`
 时回退到 `OnStarted`（`0x387ad6`）解析的 `<ServerList File="..."/>`。
@@ -54,8 +59,8 @@ adb shell pm install -g -r /storage/emulated/0/MT2/mcp/fenshuajiang_1.3.3_local.
 游戏首次版本检查访问的是硬编码域名 `bop.webpatch.sdg-china.com`（80 端口）。
 设备 root 后：
 ```powershell
-adb shell "su -c 'echo 192.168.173.118 bop.webpatch.sdg-china.com > /data/local/tmp/hosts; mount -o bind /data/local/tmp/hosts /system/etc/hosts'"
-adb shell "su -c 'iptables -t nat -A OUTPUT -p tcp -d 192.168.173.118 --dport 80 -j DNAT --to-destination 192.168.173.118:18080'"
+adb shell "su -c 'echo 10.0.2.2 bop.webpatch.sdg-china.com > /data/local/tmp/hosts; mount -o bind /data/local/tmp/hosts /system/etc/hosts'"
+adb shell "su -c 'iptables -t nat -A OUTPUT -p tcp -d 10.0.2.2 --dport 80 -j DNAT --to-destination 10.0.2.2:18080'"
 ```
 （也可让 `version_server` 直接监听 80，省掉 iptables。注意 URL 带 `?time=...`，handler 已忽略 query。）
 
@@ -63,8 +68,8 @@ adb shell "su -c 'iptables -t nat -A OUTPUT -p tcp -d 192.168.173.118 --dport 80
 
 ```powershell
 python -m server.world_server --host 0.0.0.0 --port 15062
-python -m server.version_server --port 18080 --public-host 192.168.173.118 `
-       --world-host 192.168.173.118 --world-port 15062 --data-version 1.3.3.4.7
+python -m server.version_server --port 18080 --public-host 10.0.2.2 `
+       --world-host 10.0.2.2 --world-port 15062 --data-version 1.3.3.4.7
 ```
 启动游戏 → 盛大 SDK 弹窗 → **游客登录** → 进入新手教程。
 
@@ -83,12 +88,12 @@ sent CW2C_ValidateResult (accountID=1000000001)
 <!-- 原值 -->
 <DataPath>http://bop.webpatch.sdg-china.com/fenshuajiang/versioninfs/</DataPath>
 <!-- 改为本地版本服 -->
-<DataPath>http://192.168.173.118:18080/fenshuajiang/versioninfs/</DataPath>
+<DataPath>http://10.0.2.2:18080/fenshuajiang/versioninfs/</DataPath>
 ```
 
 客户端会把版本 URL 拼成 `<DataPath><GID>_<PID>/?time=...&client_version=...`，实测：
 ```
-SetBaseWebPath:http://192.168.173.118:18080/fenshuajiang/versioninfs/791000351_A1/?time=...&...
+SetBaseWebPath:http://10.0.2.2:18080/fenshuajiang/versioninfs/791000351_A1/?time=...&...
 ```
 于是**无需 hosts、无需 iptables**，版本检查直接打到 `version_server`（其 handler 对含 "version" 的路径都返回 INF）。
 

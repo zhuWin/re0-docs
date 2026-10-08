@@ -271,21 +271,33 @@ speed= (16*a2[4]) | (a2[3]>>4)
 +1 i16 baseX
 +3 i16 baseY
 +5 u8  count
-+6 count × u16 itemID
++6 count × u16 objID      ← ★对象ID（服务端指定），不是模型ID！
 +6+2*count  count × (i16 x, i16 y)
 ```
-handler（`0x38860c`）调 `CGameScene::DropOut(pos, count, ids, positions)`（vtable+240），
-内部逐个 `CGameScene::CreateItem(itemID, x, y, SItemContext)` → `CItem`（模型取 `CModelConfig[itemID]`）。
-`itemID` 对应 `config/map/mapitem.txt` 行（0=obj_001 金币 `fx/cfg/obj_001jinbi.eft`，
-15=经验盒子 `role/ani/jingyanhezi.ans`）。构造器见 `responses.build_notify_create_golds`。
+handler（`0x38860c`，**反编译证实**：`DropOut(scene, &pos, count, ids=载荷+6, positions=其后)`）→
+`CGameScene::DropOut(pos, count, ids, positions)`（vtable+240 = 基类；**客户端未覆写 → 服务器模式可用**）：
+对每对 `(objID, pos)` 调 `CreateItem(objID, basePos, ctx)` 创建 `CItem`，再 `MoveTo` 飞到目标格。
+- ★`objID` = **对象ID**：`CreateItem(u16)` 的 u16 即注册到场景的对象ID（`GetCharacterByID` 按它查找；
+  `#9/#26` 均以该 ID 寻址）。经验水晶（`#25`）的 objectID 同理由服务端指定 → 两者别撞区段。
+- ★**外观（模型）不由本消息决定**：`DropOut` 内部按 `GetRoomType()` 选 `SItemContext[0]`
+  = **15（团队房）** / `0（通房）`。团队房下 #8 掉落物 = **经验盒（jingyanhezi）外观**——"原版怪癖"，不是金币。
+- 死亡掉落数量（原生）：`CPlayer::KilledByPlayer` → `DropOut(pos, level, extra)`，
+  `count = clamp(rand(dropitemmin[level], dropitemmax[level]) + extra, ≤30)`（`explevel.txt`）。
 
-> ⚠️ 客户端 `/add_item` 在服务器模式下**不会创建掉落物**：`CGameSceneClient::DropOut`
-> 开头就 `if (IsServer()) return;`（`0x38fe1e`），把掉落完全交给服务端。所以 Field 里的掉落
-> 必须由服务端发 `#8` 生成（实测有效）。
+> ⚠️ 客户端本地掉落（`CGameSceneClient::DropOut`，vtable+236）在服务器模式被跳过
+> （`if (IsServer()) return;`，`0x38fe1e`）→ 掉落必须由服务端发 `#8`。
 
 ### 6.9 客户端 Lua 也可通过 `.r` 打补丁（外围场景）
 `CreateMapItem(mapID)` 只在自嗨模式被 Lua 调用；服务器模式下可由客户端 Lua 补调，
 见 `peripheral-scene-fix.md`。服务端暂无对应的"生成外围场景"消息。
+
+### 6.10 拾取链路：`CF2C_NotifyCollideDropOut`（#9）（2026-10-08 逆向）
+服务端发 `#9 [9][u16 playerObjID][u16 itemObjID]` → 客户端 handler（`0x38a4a4`）：
+按 ID 取 player/item → `AddFlyEffect(player, item世界坐标)` → `CPlayer::OnCollideDropOut(player, item)`
+→（虚表 +100）`CPlayerClient::PickUpCoin(roomType, 1)` → `AddSimple32Property(eSPT32_PickUpCoin=0, +1)`
+（虚表 +204）+ HUD 刷新；随后 `SetState(item, 3)` 销毁。
+**计数/除物只由 #9 驱动**：本地 `OnCircle`（服务器模式补丁）只 `SetState(3)`，不涨 PickUpCoin。
+若物件已被本地吸附销毁，晚到的 #9 会找不到物件而不计数 → 服务端拾取时另发 `#23 prop0=总数` 兜底。
 
 ---
 
@@ -302,3 +314,29 @@ handler（`0x38860c`）调 `CGameScene::DropOut(pos, count, ids, positions)`（v
   （`[u8 sizeHi][u8 sizeLo][payload]`，**sizeHi ≤ 3** 才当普通帧；≥4 会被当 KCP 数据）；`253`=ShellMsg32；`254`=HeartbeatMsg；`255`=HeartbeatReply。
 - 服务器端 KCP 修复记录（`_parse_una` 过滤条件反转 = 掉线总根源、ACK 乒乓、`snd_una` 不推进）见
   `Re0_dedicated_server/changelog.md` 2026-10-06；回归测试 `server/kcp_stress.py`（0~30% 丢包全过）。
+
+---
+
+## 8. 多端与死亡同步补充（2026-10-08，第 6 轮）
+
+### 8.1 传输层：会话必须按 (conv, addr) 索引
+- 两个客户端实例的 **KCP conv 相同**（实测 `d14d4926`，房间级/固定值）；NAT 下服务端看到的源 IP 都是 `127.0.0.1`，
+  仅**端口**不同。`SESSIONS` 必须按 **`(conv, addr)`** 索引，否则第二台的数据落进第一台会话、`addr` 被改写
+  → 回包发错端口 → **双双重连**（现场：`una` 卡死、`sndbuf` 一路涨）。重连（新端口=新会话）按账号复用坑位；空闲 30s 回收。
+
+### 8.2 `#3 CF2C_NotifyPlayerDestroy` = `[3][u8 id][u8 killerID]`
+- `killerID != 0`：`KilledByPlayer + CPlayer::Die`（**有死亡动画**）；`killer=0xFF`（查不到角色）也走此分支（无归属）。
+- `killerID == 0`：`DestroyPlayer + CManor::RemovePlayer`（**清轨迹线**、无动画）。
+- 真人死亡：受害方 `@SELFOUT` → 服务端向其他人发 `#3(oid, 0xFF)`；重生再 `#2` 重建（**先销毁再重建**，同 oid 重复创建会崩溃）。
+
+### 8.3 `#4 CF2C_NotifyPlayerMoveTo`（7 字节）方向位
+- byte1 高 2 位：`0x00=下(+y)` / `0x40=右(+x)` / `0x80=上(-y)` / `0xC0=左(-x)`；`b2=格数`（负向用 `4095*b2`，
+  `16*4095 ≡ -16 (mod 2^16)`）；`from` 按轴向 `+8` 中心；`speed = b4*16 + (b3>>4)`（取客户端 `C2F#2` 的 `this+56`）。
+- **一次按轴向整段发**；逐格发 + speed=0 会让对方"瞬移到边缘"。
+
+### 8.4 `#14 NotifySysScore` 的 `director_id` = **队伍ID（1..3）**
+- 传对象ID（如第二人 oid=4）会让客户端"我的积分"显示哨兵 `99999999`。
+
+### 8.5 计分/归属现状
+- 击杀分/连击分是**每会话各自**的；服务端用 `MATCH.ai_dead_until` **只认第一次 `@ENEMYOUT` 上报**去重
+  （多客户端都会本地杀 AI）。**同队多真人的队伍分聚合**、**击杀归属（killer）**仍待做。

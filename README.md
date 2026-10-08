@@ -9,6 +9,7 @@
 | [version-check-and-update.md](version-check-and-update.md) | 版本检测流程、远程 `version.inf` 必需键、**APK（AndroidCode）下发与校验**、ServerList 优先级 |
 | [client-repack.md](client-repack.md) | 用 MT MCP 改包：`directory.xml` 的 DataPath + `client_config.xml` 的 ServerList，同包名重签名 |
 | [field-protocol.md](field-protocol.md) | Field 实时对战服务器：`#4 CFieldInfo`、1 字节小包头消息表、UDP/KCP 传输 |
+| [network-setup.md](network-setup.md) | 联机网络定档：模拟器 **NAT**、宿主固定 `10.0.2.2`、adb/MT MCP；为何不能用 Host-Only |
 
 ## 关键坐标（`libShellClient.so`）
 

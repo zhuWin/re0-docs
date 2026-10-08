@@ -197,7 +197,7 @@ http://bop.webpatch.sdg-china.com/fenshuajiang/versioninfs/<GID>_<PID>/?time=<ms
 * base URL 来自包内 **`assets/etc/directory.xml` 的 `<DataPath>`**（原值 `http://bop.webpatch.sdg-china.com/fenshuajiang/versioninfs/`）。
   把它改成我们的版本服即可，**无需 hosts**：
   ```xml
-  <DataPath>http://192.168.173.118:18080/fenshuajiang/versioninfs/</DataPath>
+  <DataPath>http://10.0.2.2:18080/fenshuajiang/versioninfs/</DataPath>
   ```
   客户端会拼成 `<DataPath><GID>_<PID>/?time=...`（见 §9.3 实测日志）。
 
@@ -214,24 +214,24 @@ http://bop.webpatch.sdg-china.com/fenshuajiang/versioninfs/<GID>_<PID>/?time=<ms
 ```ini
 [Data]
 Version = 1.3.3.4.7
-URL = http://<host>:18080/data/
+URL = http://10.0.2.2:18080/data/
 ```
 （注意：要与 **`filelist_*.r` 的文件名一致**，不是 `[client] ver` 的 1.3.2.4。）
 
-### 9.3 实机联机流程（MuMu / 桥接 192.168.173.0/24）
+### 9.3 实机联机流程（MuMu / NAT，宿主固定 `10.0.2.2`）
 
 1. 改包（两种配置即可，**不用 hosts/iptables**）：
-   * `assets/etc/directory.xml`：`<DataPath>http://192.168.173.118:18080/fenshuajiang/versioninfs/</DataPath>`
-   * `assets/etc/client_config.xml`：`<ServerList File="http://192.168.173.118:18080/fsj_serverlist.txt"/>`
+   * `assets/etc/directory.xml`：`<DataPath>http://10.0.2.2:18080/fenshuajiang/versioninfs/</DataPath>`
+   * `assets/etc/client_config.xml`：`<ServerList File="http://10.0.2.2:18080/fsj_serverlist.txt"/>`
 2. 启动服务：
 ```powershell
 python -m server.world_server --host 0.0.0.0 --port 15062
-python -m server.version_server --port 18080 --public-host 192.168.173.118 `
-       --world-host 192.168.173.118 --world-port 15062 --data-version 1.3.3.4.7
+python -m server.version_server --port 18080 --public-host 10.0.2.2 `
+       --world-host 10.0.2.2 --world-port 15062 --data-version 1.3.3.4.7
 ```
 3. 安装启动即可登录。实测客户端请求：
 ```
-SetBaseWebPath:http://192.168.173.118:18080/fenshuajiang/versioninfs/791000351_A1/?time=...
+SetBaseWebPath:http://10.0.2.2:18080/fenshuajiang/versioninfs/791000351_A1/?time=...
 GET /fsj_serverlist.txt 200
 ```
 
