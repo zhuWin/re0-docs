@@ -10,21 +10,25 @@ D:\粉刷匠大作战\2608新的逆向计划！\V3-1.3.3\Re0_dedicated\Re0_dedic
 > 下面的 `<HOST>` 直接用 **`10.0.2.2`**（不要再查 WLAN）；设备 adb = `127.0.0.1:16448`（实例 2）。
 > 详见 [`network-setup.md`](network-setup.md)。
 
-## 1. 三个进程（各自一个终端；建议 `-u` 无缓冲 + 日志落 `logs\<server>\<server>_<启动时间>.log`）
+## 1. 三个进程（各自一个终端；**日志已内置**，无需 shell 重定向）
 
 > `<PY>` = 带 Private 防火墙放行的解释器，如 `& 'D:\ai\svc-fusion\project\.conda\python.exe'`（见 §6）。
 > 在**本仓库根目录**执行；`logs/` 已在 `.gitignore` 内。
 
 ```powershell
 # 版本服（HTTP，客户端版本检查 / serverlist）
-& <PY> -u -m server.version_server --host 0.0.0.0 --port 18080 --public-host <HOST> --world-host <HOST> --world-port 15062 --data-version 1.3.3.4.7 *> "logs\version\version_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
+& <PY> -u -m server.version_server --host 0.0.0.0 --port 18080 --public-host <HOST> --world-host <HOST> --world-port 15062 --data-version 1.3.3.4.7
 
 # 世界服（TCP，大厅/存档/队伍/排行榜）
-& <PY> -u -m server.world_server --host 0.0.0.0 --port 15062 --field-host <HOST> --field-port 15063 --field-key 0000000000000001 *> "logs\world\world_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
+& <PY> -u -m server.world_server --host 0.0.0.0 --port 15062 --field-host <HOST> --field-port 15063 --field-key 0000000000000001
 
 # 实时对战服（UDP + KCP）
-& <PY> -u -m server.field_server --host 0.0.0.0 --port 15063 --log INFO *> "logs\field\field_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
+& <PY> -u -m server.field_server --host 0.0.0.0 --port 15063 --log INFO
 ```
+
+> **日志（2026-10-09 起，内置）**：三服启动时**自建** `logs/<类型>/<类型>_yyyyMMdd_HHmmss.log`
+> （`python -u` 无缓冲 + 每条日志即时 flush，崩溃不丢）；启动日志首行会打印 `日志文件: <路径>`。
+> 可用 `--log-file <路径>` 指定文件、`--log-dir <目录>` 指定目录（仍用默认文件名）、`--log LEVEL` 调级别。
 
 端口：version `18080/tcp`、World `15062/tcp`、Field `15063/udp`。
 
@@ -48,8 +52,8 @@ Test-NetConnection 127.0.0.1 -Port 15062            # World
 (Get-NetUDPEndpoint -LocalPort 15063).OwningProcess # Field
 ```
 
-日志：`Re0_dedicated_server\logs\<server>\<server>_yyyyMMdd_HHmmss.log`（启动时按当前时间命名；建议 `python -u` 无缓冲，
-否则日志会块缓冲、诊断时看不到实时行）。历史日志曾在 `_agent-sandbox-network\`（已弃用该位置）。
+日志：`Re0_dedicated_server\logs\<server>\<server>_yyyyMMdd_HHmmss.log`（**服务端启动时自建**，2026-10-09 起）；
+`python -u` 无缓冲 + 每条即时 flush，崩溃不丢。历史日志曾在 `_agent-sandbox-network\`（已弃用该位置）。
 
 ## 4. 存档 / 关键文件
 
@@ -92,5 +96,5 @@ adb -s <SERIAL> shell "curl -s -m 5 -o /dev/null -w 'HTTP %{http_code}\n' http:/
 - `docs/client-repack.md`（改包）
 - `docs/network-setup.md`（网络：NAT / 固定 `10.0.2.2` / adb / MT MCP）
 - `docs/playerdb-schema.md`（存档结构）
-- `docs/__next-session/NEXT-SESSION-5.md`（**最新交接**；旧的 1~4 同目录）
+- `docs/__next-session/NEXT-SESSION-7.md`（**最新交接**；旧的 1~6 同目录）
 - 开发过程与坑：`Re0_dedicated_server/changelog.md`（最新在最上）
