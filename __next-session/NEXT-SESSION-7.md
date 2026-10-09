@@ -82,6 +82,21 @@
 `c72a1d8` overlay 修复（另有多条 docs 提交）。
 客户端：`b051f27` overlay killer 版 OnDie + 多份 docs；新包 `re0_1.3.3_nat_killer{,_bili}.apk` 已安装（20:03）。
 
+## 6. 第 7 轮·续（2026-10-09，同日追加）
+
+1. **服务端自建日志**（`b6a449a`）：`server/logging_setup.py` + 三服 `--log-file/--log-dir`
+   （默认 `logs/<类型>/<类型>_yyyyMMdd_HHmmss.log`，stdout+文件即时 flush）；`server-startup.md` 已同步。
+2. **`--team-split` 真人分边开关**（`870c2ab`）：默认同队（A1/A2）；开 → 一人一队（A1 vs B1，测真人互杀）。
+3. **World 预备窗 + roster**（`2ee2da6`）：World 聚合 `MATCH_PREP_WINDOW=10s` → **同时**下发 `#4` +
+   写 `saves/match_roster.json`（坑位→账号，策略 `_mm_policy_order()`）；Field 新局按名单分配坑位（缺失/过期回退）。
+   **实机确认**：`#17 …当前 N 人` → `roster slots=…` → 两人同时收到 `#4` ✓。
+4. **开局后不收人 + 无空位踢人提示**（`59764ea`）：Field 准入 = 名单内 / 本局进过 / 同账号重连 → 放行；
+   否则 `#10 CNotifyFieldKick(0xA00E)` 拒绝（弃用"第二位顶替同队 AI"）；World 名额溢出 → `CNotifyKick(0xA00E)`。
+   提示文本 = `string.txt: fuwuqibucunzai` → `dictionary/0.txt`（"玩家太多了，服务器已经爆满啦…"）。
+   **注意**：两人要在**同一个 10s 预备窗**内开始匹配才会被配到一起；错过窗口者在 Field 侧会被判"无位置"并收到提示。
+
+✔️ 本轮既有成果（0~5 节）不受影响。
+
 ## 5. 下次接手推荐顺序
 
 1. **肉眼验证 jinengjiacheng HUD**（技能已本机执行）→ 不亮再深挖 `CRhythmWnd` 写点。
