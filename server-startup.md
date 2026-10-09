@@ -34,6 +34,9 @@ D:\粉刷匠大作战\2608新的逆向计划！\V3-1.3.3\Re0_dedicated\Re0_dedic
 
 > 参数都可用 `--host/--port/--field-*` 覆盖；`--field-host` 必须是对客户端可达的地址
 > （World 的 `#4 CFieldInfo` 会把 Field 地址下发给客户端）。
+>
+> **Field 额外开关（2026-10-09）**：`--team-split`（或 `RE0_TEAM_SPLIT=1`）→ 真人不分同队而是**一人一队**
+> （两人 = A1 vs B1），**用于测真人互杀**；默认关闭 = 两人同队（A1/A2）。
 
 ## 2. 客户端（改包 APK）
 
