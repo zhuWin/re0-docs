@@ -99,5 +99,5 @@ adb -s <SERIAL> shell "curl -s -m 5 -o /dev/null -w 'HTTP %{http_code}\n' http:/
 - `docs/client-repack.md`（改包）
 - `docs/network-setup.md`（网络：NAT / 固定 `10.0.2.2` / adb / MT MCP）
 - `docs/playerdb-schema.md`（存档结构）
-- `docs/__next-session/NEXT-SESSION-7.md`（**最新交接**；旧的 1~6 同目录）
+- `docs/__next-session/NEXT-SESSION-8.md`（**最新交接**；旧的 1~7 同目录）
 - 开发过程与坑：`Re0_dedicated_server/changelog.md`（最新在最上）
