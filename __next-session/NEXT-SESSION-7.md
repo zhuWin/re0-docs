@@ -63,12 +63,15 @@
 
 - 三服：version(HTTP **18080**) / world(TCP **15062**) / field(UDP **15063**)；命令见 `docs/server-startup.md`。
 - **客户端 Lua 部署流程**（本轮确立，详见 `Re0_dedicated_client/CHANGELOG.md`）：
-  源包 `/storage/emulated/0/MT2/mcp/re0_apks/`（bop=`re0_1.3.3_territory_nat.apk`，bili=`…_nat_bili.apk`）→
+  源包 `/storage/emulated/0/MT2/mcp/re0_apks/`——**始终选用最后修改时间最新的包体**（CONTRIBUTING.md 要求）。
+  当前最新：`re0_1.3.3_nat_killer.apk`（bop）/ `re0_1.3.3_nat_killer_bili.apk`（bili）；
+  ⚠️ 旧包 `re0_1.3.3_territory_nat.apk`（及 `…_nat_bili.apk`）**已过时，勿再用**（会回归掉击杀归属等修复）。
   实装 `.r` = `[u32 len][Lua 文本]` → **等长替换**（CRLF→LF 腾空间）→ MT `edit_open/patch_bytes/edit_check/build`
   → `pm install -r` → 清对应对应缓存。
   ⚠️ **实测：`files/cache/http%…` 的 `.r` 不是运行时读取源**（改缓存后重启无效）→ **改 Lua 必须重打包 APK**。
 - ⚠️ `adb root` 会**丢掉 8787 端口转发**（MT MCP 用）→ 重新 `adb forward tcp:8787 tcp:8787`。
 - 日志：`Re0_dedicated_server/logs/<server>/`（`python -u` + logging 每条 flush；崩溃不丢，实测 BSOD 后完整）。
+- 离线自测：`Re0_dedicated_server/server/selftest/`（`python -m server.selftest.smoke_field7`，23 例，不依赖网络/客户端）。
 - 现场诊断小抄（均已在代码里）：`CONCRETE active oid= px= repo= move= nearest-enemy=`；
   `C2F #2 move raw=`；`C2F #3 pos-sync raw=`；`AI respawn oid=… at (…)`；`SOLIDIFY(Magic9) +N cells`。
 
