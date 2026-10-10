@@ -12,28 +12,46 @@
   → 走 **Houdini**（ARM→x86 翻译）执行 → 我们的 armeabi-v7a `.so` **能跑** ✓。
 
 ## 1. 本机现有环境（2026-10-10 实测）
+> 真实 SDK 根 = **`D:\Android\Sdk`**（下述组件均在此下）。
+
 | 项 | 现状 |
 |---|---|
-| Android NDK | **无**。`$env:ANDROID_HOME` = `C:\Users\Mizukoud\scoop\apps\android-cli\current\Sdk`（**空**）；`D:\Android\Sdk` 有 `build-tools/emulator/platforms/system-images/sources/...`，但**无 `ndk`/`cmake`** |
-| clang / lld / llvm | **无**。MSYS2 的 `clang64`/`clangarm64` 目录存在但**空**；`pacman -Q` 无 clang/llvm/lld |
-| zig | **无** |
-| MSYS2 | **有**：`C:\msys64\ucrt64\bin\{gcc,g++,as,ld,ar,objdump,readelf,cmake}`；`C:\msys64\usr\bin\pacman.exe` 可用（网络可达 `repo.msys2.org`，HTTP 200） |
+| Android NDK | **✓ 有**：`D:\Android\Sdk\ndk\30.0.16248370`（**r30**，内置 **clang 21.0.0**，`source.properties` → `Pkg.ReleaseName = r30`） |
+| CMake | **✓ 有**：`D:\Android\Sdk\cmake\4.1.2`（`cmake 4.1.2`） |
+| cmdline-tools | **✓ 有**：`D:\Android\Sdk\cmdline-tools\latest\bin\{sdkmanager,avdmanager,apkanalyzer,d8,...}.bat`。⚠ `sdkmanager` 启动会打印**弃用告警**，官方改用 `android sdk`（`cmdline-tools\latest\bin\android.exe`） |
+| NDK 自带 binutils | `...\toolchains\llvm\prebuilt\windows-x86_64\bin\{llvm-readelf,llvm-objdump,llvm-nm}.exe`（**无需**再依赖 MSYS2） |
+| NDK clang 包装脚本 | `...\bin\armv7a-linux-androideabi{21..37}-clang.cmd`（覆盖 API **21–37**） |
+| MSYS2 | **有**：`C:\msys64\ucrt64\bin\{gcc,g++,as,ld,ar,objdump,readelf,cmake}`；`C:\msys64\usr\bin\pacman.exe` 可用（网络可达 `repo.msys2.org`）。MSYS2 的 `clang64`/`clangarm64` 仍为空 → **已不需要**（NDK 自带 clang） |
+| `ANDROID_HOME`（⚠ 不一致） | 仍指向 `C:\Users\Mizukoud\scoop\apps\android-cli\current\Sdk`（**空壳**，无 `ndk`/`cmake`）。**与真实 SDK 不符**，建议改为 `D:\Android\Sdk`（`ANDROID_SDK_ROOT` 未设） |
 | Java | `C:\Program Files\Zulu\zulu-24`（`JAVA_HOME`） |
 | 其它 | VS2022 / VS18；conda Python `D:\ai\svc-fusion\project\.conda\python.exe` |
-| Android 工具 | **无 `sdkmanager`**（`cmdline-tools` 缺失）；scoop 的 `android-cli` 提供 `android` / `android-cli` 命令 |
+| 设备 | `emulator-5558`（`adb devices` → `device`） |
 
-## 2. 构建路线（择一）
-### B（推荐：最省事/最正确）—— 装 **Android NDK**
-1. 先补 `cmdline-tools`：下载 `commandlinetools-win-*.zip`（Google）解到 `D:\Android\Sdk\cmdline-tools\latest`；
-   或直接用 scoop 的 `android` 命令。
-2. `sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"`（版本可换；NDK r23+ 均为 clang）。
-3. 编译（NDK 自带包装脚本）：`%NDK%\toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi21-clang.cmd`
+### 1.1 工具链自检（2026-10-10 实测 ✓）
+用 NDK r30 的 API21 包装脚本编译一个小 `.so`，端到端通过：
+```bat
+toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi21-clang.cmd ^
+    -shared -fPIC -O2 -o t.so t.c
+```
+`llvm-readelf -h t.so` 结果：`Class=ELF32`、`Data=2's complement, little endian`、`Type=DYN`、`Machine=ARM`
+→ 与 §0 目标 ABI（**armeabi-v7a**）**完全一致** ✓。产物含 `DT_NEEDED libc.so`（bionic 桩）。
+
+## 2. 构建路线
+### 优先 —— Android NDK　【**环境已就绪 ✓**（见 §1）】
+1. NDK **r30（30.0.16248370）** 与 **CMake 4.1.2** 已装，**无需**再补 `cmdline-tools`。
+2. 直接编译（NDK 自带包装脚本，不必配 PATH）：
    ```bat
-   armv7a-linux-androideabi21-clang -shared -fPIC -O2 -o libre0hook.so hook.c
+   set NDK=D:\Android\Sdk\ndk\30.0.16248370
+   "%NDK%\toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi21-clang.cmd" ^
+       -shared -fPIC -O2 -o libre0hook.so hook.c
    ```
    （或 `clang --target=armv7a-linux-androideabi21 ...`；有完整 bionic 头与 `libc.so` 桩，可用 `mprotect` 等。）
+3. 目标为 Android 7.1 (API25) （亦可 `-31-clang`，覆盖 21–37，当前测试环境 Android 12）。
+4. 需要补装/换版本：`sdkmanager "ndk;30.0.16248370" "cmake;4.1.2"`（新 CLI：`android sdk install ndk`）。
+   ⚠ 因 `ANDROID_HOME` 可能指向空壳 SDK，直接跑 `sdkmanager` 前建议先把它改到 `D:\Android\Sdk`，或显式 `--sdk_root=D:\Android\Sdk`。
+   刚刚更改了环境变量，但可能当前环境仍在用旧变量
 
-### A（轻量：无 libc，raw syscall）—— MSYS2 **clang + lld + `-nostdlib`**
+### 备份方案（轻量：无 libc，raw syscall）—— MSYS2 **clang + lld + `-nostdlib`**（*现已不需要，仅备选*）
 - `pacman -S mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-lld`（装到 `C:\msys64\clang64`）。
 - 我们的构造函数只用 **raw syscall**（`svc #0`）做 `mprotect`/`mmap` → **不需要 bionic 头/库**：
   ```sh
@@ -41,13 +59,12 @@
   ```
   （产物无 `DT_NEEDED`；用 `.init_array` 注册构造函数。注意 `-nostdlib` 下勿用 libc 符号。）
 
-### C（兜底）—— 手搓极简 ELF
-- 不依赖工具链：手工写 ELF 头 / `.dynsym` / `.dynstr` / `.dynamic` / `.init_array` / `.text`（一条 `svc` 打补丁的 ARM 机器码）。
-  工作量较大但完全可控。
 
 ## 3. 产物要求 / 校验 / 放置
 - `.so` 必须 **32-bit / LSB / EM_ARM**；用 **`.init_array`** 注册构造函数（加载即执行）。
-- 校验：`C:\msys64\ucrt64\bin\readelf.exe -h libre0hook.so`（Class/Machine）、`objdump.exe -d`（看 `svc` 序列与 `.init_array`）。
+- 校验：优先用 NDK 自带 binutils
+  `D:\Android\Sdk\ndk\30.0.16248370\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe -h libre0hook.so`（看 Class/Machine）、
+  `llvm-objdump.exe -d`（看 `svc` 序列与 `.init_array`）；亦可沿用 MSYS2 `C:\msys64\ucrt64\bin\readelf.exe`。
 - 放置：打进 APK 的 `lib/armeabi-v7a/libre0hook.so` → 装机后落到 app 的 native 库目录（bionic 对裸名 `DT_NEEDED` 可搜到）。
 - 注入：给 `libShellClient.so` 的 `.dynamic` 追加一条 **`DT_NEEDED libre0hook.so`**（名字写进 `.dynstr` 尾部 padding）。
 
