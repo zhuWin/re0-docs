@@ -97,6 +97,11 @@
   改为读 `/proc/self/cmdline` 首段拼 `/data/user/0/<包名>/files/re0hook.log`（拿不到则只打 logcat）。
   重编 `libre0hook.so`（md5 `190ba220f0c3b4c3f69d88723500d389`）→ 重打 `re0_1.3.3_hook{,_bili}.apk`（同签名）→
   两包装机 + 起 bop 实测：库加载 ✓ / `loaded`/`guard installed` ✓ / 标记文件正常 ✓。
+- **re0hook 心跳日志**（client 代码 `ef82ad7` / 记录 `cf9fc34`）：用户反馈"`logcat -s re0hook` 只有启动三行、
+  看不到每 3 秒计数" —— 原实现是"**计数变化才打**"，没进对局/计数为 0 时一直静默。改：watcher 变**真·每 3 秒无条件**
+  打 `hb #n hits=N null-skips=M guard=ok|REVERTED!`（心跳=线程活着；`guard`=补丁是否仍在原位），线程名 `re0hook-hb`；
+  顺带修注释里 `*/` 提前闭合的编译坑。重编 `libre0hook.so`（md5 `758f8ae5bae4253fc861375d3930ad47`）→ 重打两包装机
+  实测 `hb #0..#5 ... guard=ok` ✓。**→ 仍欠：进对局让 `hits` 增长（Houdini 执行运行时补丁的最终证据）。**
 - **约定更新（`CONTRIBUTING.md`，用户维护）**：① **changelog/todo 与代码分开提交**（"不可能预知提交哈希"）；
   ② **不要用 `files/modules/` 热换**（只是缓存，启动即被 APK 覆盖）；③ APK 包体位置 / MT MCP 8787 / MuMu 环境
   按规定路径（见该文档）。本补记起遵守。
