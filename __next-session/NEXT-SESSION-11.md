@@ -35,7 +35,10 @@
    `_maybe_close_match()` 关局时清 `teams_out`（否则新局首个入场被误挡）。**出局时清其领地**（`d57f31f`）。
 10. **迟到者线/旗色**（`6cb987a`）：给**他人**的广播改为**先 `#17` 后 `#2`**（`#2` 建玩家需按 ctx `SPC_TEAM_ID` 绑 `+292`；
     旗不存在 → `+292=null` → `CPlayer::OnSetPosition` 跳过"线"逻辑 → 对端看不到其轨迹线）。**用户确认 ✓**。
-11. **Native 工具链调研** → `docs/native-toolchain.md`（本机无 NDK/clang；MSYS2/pacman/网络可用；3 条构建路线）。
+11. **Native 工具链调研** → `docs/native-toolchain.md`（NDK r30 已装；3 条构建路线）。
+12. **re0hook 注入库落地**（`Re0_dedicated_client/re0hook/`）：构造函数→找基址→**就近 mmap RWX** 放 trampoline→
+    改目标指令为 `B.W tramp`；首个补丁 = `CManor::AddManorUnit` 空 owner 守卫（治 `fault 0x124`）。NDK r30 编译通过
+    （`ELF32/EM_ARM`）。**未注入**（`DT_NEEDED` 无空间，见 §5）。
 
 ## 1. 关键机制（新增 / 再确认）
 - **`#17` 建旗 + `#2` 绑玩家**：`#2` 用 ctx `SPC_TEAM_ID` 去 `GetManor(id)` 绑玩家 `+292`；**旗必须先存在**（否则不画线）。
@@ -80,10 +83,18 @@
 **docs**：`docs/native-toolchain.md`（新）+ `NEXT-SESSION-11.md`（本文）。**client**：仅 TODO 记录（未改包）。
 
 ## 5. 下次接手推荐顺序
-1. **Native 工具链落地**（按 `docs/native-toolchain.md`）：装 NDK（或 MSYS2 clang+lld）→ 编出最小 `libre0hook.so`
-   → 给 `libShellClient.so` 追加 `DT_NEEDED` → 装机验证（游戏能起、构造器能跑）。
-2. **用 libre0hook 解决"线同步 / 归属"**：注入新消息 handler（`CGameConnToField::RegisterMsgCmd@0x389844`）或
-   运行时守卫（`CManor::AddManorUnit` 的 `0x33E560` 前加 `R0==0` 跳过）。
+1. **re0hook 注入（本轮已到"编译通过、未注入"）**：工具链就绪（NDK r30，见 `docs/native-toolchain.md`）；
+   工程 `Re0_dedicated_client/re0hook/`；产物 `libre0hook.so`（`ELF32/EM_ARM/ET_DYN` = armeabi-v7a）✓。
+   **阻塞**：`libShellClient.so` 的 `.dynstr` 尾仅 **1B**、`.dynamic` 尾仅 **4B** → **无法追加 `DT_NEEDED`**；
+   且 9 个既有依赖（`libEGL/libGLESv2/libdl/liblog/libandroid/libOpenSLES/libstdc++/libm/libc`）**全在用**
+   （`libandroid` 的 `AInputQueue*/ANativeWindow*/AConfiguration*` 等都被 import）→ **也不能"改名顶替"**。
+   **下一步择一**：
+   - **① 改 DEX（推荐先试）**：在 app 早期类（如 `Application`/启动 Activity）的静态初始化里加
+     `System.loadLibrary("re0hook")`；库内**起线程轮询**等 `libShellClient` 出现（`dl_iterate_phdr`/`/proc/self/maps`）再打补丁。
+     **免 ELF 手术**、可行度高。
+   - **② ELF 手术**：扩 `.dynamic` 所在 LOAD / 把 `libre0hook.so` 名写进 `.dynstr`（并改 `DT_STRSZ`）→ 追加 `DT_NEEDED`。
+2. **用 re0hook 解决"线同步 / 归属"**：注入新消息 handler（`CGameConnToField::RegisterMsgCmd@0x389844`）或
+   运行时守卫（`CManor::AddManorUnit` 的 `0x33E560` 前加 `R0==0` 跳过 —— `re0hook` 首个补丁已写好）。
 3. **服务端 TODO 继续**（不需客户端）：托管**跑 AI**；结算页**个人战绩**；团战领地**随机化** / 队伍分配随机 + `--team-fixed`；
    `C2F #5 ExitRoom`；死代码；KCP；`MatchMode`；World 社交/组队。
 4. **复盘未解项**：出局结算"领地分"口径、击杀归属（若用户恢复兴趣）。
