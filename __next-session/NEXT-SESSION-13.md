@@ -14,6 +14,23 @@
 - 机制已具备：**re0hook 运行时注入已实测可用**（`hits=1` 证明 Houdini 会执行 C 库运行时写入的代码，见 NEXT-SESSION-12 §6）
   → handler 用 **C 写**（不用手写 ARM）。
 
+## 0.7 ★决定性结论（2026-10-10 深夜·三版）—— **`#1` 路线放弃**，改走 `#0x40`
+- 二次实现（server `9afadb9`）实测**仍卡死/崩**；bop 的 `CGameAppClient_Err_*.log` 给出铁证：
+  ```
+  Read Data Error,570,570,217 / ,1 / ,4 / ,4 / ,2 / ,1     ← 无限重复
+  ```
+  `cursor == size == 570`（每次读都越界）+ 固定模式 `217,1,4,4,2,1`（= 217B SPlayerContex + 12B）。
+- ⇒ **客户端 `#1` 期望的结构**（据 `0x265DB0` 读取序列）：`[4,4 sceneID][1 roomType][1 ?][4 ][4 ][2 itemCount][1 ?]`
+  **`[217 SPlayerContex]`**`[1 manorCount]` + manor 条目段 + **玩家记录（217+12B/人）** + 道具段；
+  而**服务端实际发送**的是 `[sceneID 8][roomType 1][field10 4][manorCount 1][itemCount 2][compLen 4][comp…]`
+  —— **两者从第 3 个字段起就错位**，客户端一路越界读；旧服务端能跑是因为**流尾之外是零填充**，
+  某个"计数"读到 0 就终止循环。**任何追加字节**（我们的线格）都会把该计数读成非零 → **循环失控 → 卡死/崩**。
+- ⇒ **`#1` 不可安全改**（除非完整复刻上面整段结构；收益/风险不成比例）。**已 revert**（`4e7edbc`）。
+- ⇒ **改走 re0hook `#0x40` 独立消息**：客户端侧 C 代码用
+  `0x3365C4(scene, oid)` 取玩家 → `0x392B04(manor, player)` 建线 → 逐格 `0x336672(scene, (x|y<<16))` 取单元 →
+  `line->vt[+0x14](unit,0)`（或 `0x392CE4`）→ `0x394EDC(player, line)` 挂线；服务端只需在入局/重连时**给本人**发 `#0x40`。
+  隔离、不动核心协议 —— 计划见 §2（本条优先级高于 §2.0 捷径，捷径已作废）。
+
 ## 0.6 首版踩坑（2026-10-10 深夜，给复现者）—— 两个致命细节
 - 首版（server `775345c`）实现 §0.5 后**实测崩/ANR**：客户端 `CGameAppClient_Err_*.log` 出现
   `Read Data Error,476,639,217`（217=SPlayerContex 长度）+ `Position Not Line` + `CCharacter::SetPixelPos NOT IN Scene`。
