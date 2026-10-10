@@ -1,0 +1,86 @@
+# 交接 12（2026-10-10 夜）—— ★re0hook 注入打通（DT_NEEDED + C 库 + 运行时守卫）
+
+> 上一份 `NEXT-SESSION-11.md`（同目录，已封存）。三仓库：server `Re0_dedicated_server` / client `Re0_dedicated_client` /
+> docs（本目录）。所有改动**已提交、未 push**。约定同前：客户端同包名打补丁；每轮新 `NEXT-SESSION-<N>`；
+> **代码+changelog+TODO 同一笔提交**；提交信息用短 `Scope: 简述`。
+
+## 0. 本轮成果（2026-10-10 夜）：注入机制**打通**，比原计划（DEX / ELF 手术）简单得多
+
+1. **三个关键发现（推翻/修正旧结论）**
+   - `libShellClient.so` **有可执行洞穴**：两 LOAD 之间的 `0x48C` 零填充（`0x530FCC..0x531458`，扩段 filesz 后 R+X）——
+     方案C 的 `tools/native-binary/build_c2.py` 早就在用；"没有 code cave"的旧结论只对 `.text` 成立。
+   - `files/modules/libShellClient.so` **只是缓存**：游戏**每次启动**都用 APK 里的 .so 覆盖它
+     （root 把目录设成只读也挡不住）→ **改 .so 必须真正打进 APK**（`CONTRIBUTING.md` 说的就是这个）。
+   - `.dynamic` 表（@`0x553F90`，声明 41 槽）实际 **[34] 之后全是 0** → **借空槽 [35] 写 `DT_NEEDED` 即可**，
+     名字串放洞穴尾 + 放宽 `DT_STRSZ`（**不碰 `.got`、不动段表、不用 DEX**）。
+   - 顺带修正：`native_Gamma/libShellClient.so`（md5 `2AC244…`）是**原版**；线上跑的是
+     `native_Gamma/libShellClient.patchedC2.so`（md5 `07cc33c892cfcb06bfa9d84c5608f113`）。
+
+2. **产出（`Re0_dedicated_client/re0hook/`）**
+   - `tools/mk_patch.py`（keystone 汇编 + 结构 assert）：把 `patchedC2.so` →
+     `libShellClient.patchedD.so`（md5 `a8757330ea9517d6f04717a32ea497c4`）：
+     守卫 trampoline（86B，放 `0x531110`）+ `.dynamic[35] = DT_NEEDED "libre0hook.so"`（**相对名**，双包通用）+
+     名字串 `0x531410` + `DT_STRSZ 0xEDDB3→0x4E4812`；同时生成 `re0_patch_blobs.h`。
+   - `re0hook.c` + `build.bat`（NDK r30）：构造器 `dl_iterate_phdr` 找父库基址 → 校验 `0x33E55C` 原指令（`d1 f8 24 31`）
+     → mprotect 写 trampoline → `0x33E55C` 改 `B.W 0x531110`
+     = **`CManor::AddManorUnit` peer-kill 空 owner 守卫（治 `fault 0x124`）**；
+     命中/空 owner 计数写父库扩展 bss `0x6D7000`(hits)/`0x6D7004`(null-skips)，另起线程每 3s 打 logcat（`-s re0hook`）。
+   - `tools/test_tramp.py`：Unicorn 全链路仿真（SKIP/CONT/计数/SP 平衡）**PASS**。
+   - `README.md`：完整机制/构建/部署/踩坑（含"`ldr r3,[r12]` 必须 32 位编码""无条件 `b` 是 11 位立即数"等）。
+
+3. **封包/装机（MT MCP，实测流程）**
+   - `mt_apk_workspace_open`（源 = `/storage/emulated/0/MT2/mcp/re0_apks/re0_1.3.3_face{,_bili}.apk`，最新包）
+     → `mt_apk_session_create` → `mt_apk_copy_entry(direction=local_to_edit_session)` **替换**
+     `lib/armeabi-v7a/libShellClient.so` + **新增** `lib/armeabi-v7a/libre0hook.so` → `mt_apk_session_check` →
+     `mt_apk_build(sign=true)`。
+   - 产物：`re0_1.3.3_hook.apk`（73707638B）/ `re0_1.3.3_hook_bili.apk`（78179658B），V1/V2/V3 同签名
+     `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`（MT 的 key，**别丢**）。
+   - 装机：`pm install -r` + **删 `files/modules/libShellClient.so`**（强制自新 APK 刷新）。
+   - **实测证据**：`libre0hook.so` 加载于 `/data/app/.../lib/arm/` ✓；logcat `parent/loaded/guard installed` ✓；
+     进程内存 `base+0x33E55C` = `f2 f1 d8 bd`（`B.W 0x531110`）✓；洞穴 trampoline 与产物**逐字节一致** ✓。
+
+4. ⏳ **还没验完（下轮第一件事）**：
+   - 进一局对局画几笔 → `adb logcat -s re0hook` 应出现 `hits=N null-skips=M`
+     （= **Houdini 确实在执行运行时写入的代码**；若一直 0 → 说明有 AOT 翻译缓存之类，需改回"静态洞穴 hook"写法）。
+   - 真人局 peer-kill / 圈全场 / 重连：`fault 0x124` 场景不再崩（服务端侧原子批修复仍在，此为双保险）。
+
+## 1. 关键机制（本轮新增/修正，速查）
+| 项 | 值 |
+|---|---|
+| 父库洞穴 | `0x530FCC..0x531458`（R+X，build_c2 扩 filesz=0x531458） |
+| 洞穴空闲块 | `0x5310FE..0x5311CC`（206B，本次用 `0x531110`）、`0x531404..0x531458`（尾，名字串用 `0x531410`） |
+| `.dynamic` | @`0x553F90`；[35] 空槽 → `DT_NEEDED`（tag 1, val=stroff）；[36..] 仍为 0 = 终止 `DT_NULL` |
+| `DT_STRSZ` | `0xEDDB3 → 0x4E4812`（slot[11]） |
+| `DT_NEEDED` 名解析 | **相对名** → bionic 用"加载者 namespace"（app 的 `/data/app/<pkg>/lib/arm`）解析 ✓ 实测通 |
+| 守卫语义 | `0x33E55C` R0 = 上一次虚调用返回的 owner（可 NULL）；NULL → 跳 `0x33E57C`；非 NULL → 原路 `0x33E564` |
+| 计数器 | 父库扩展 bss `0x6D7000/0x6D7004`（领地缓冲只用 `0x6C8000..0x6D2FD8`） |
+| 打包 | MT MCP `http://127.0.0.1:8787/mcp`（JSON-RPC 可直接 fetch）；`copy_entry` 的 direction 只有 `workspace_to_local`/`local_to_edit_session` |
+| 签名 | `a40da80a…`（MT key） |
+
+## 2. 当前状态 / 未完（以两端 `TODO.md` 为准）
+- ✅ 注入链路：库被加载 + 守卫写入内存（字节级验证）✓；双包已装机。
+- ⏳ 待实测：`hits=` 计数（Houdini 执行性）/ peer-kill 不崩。
+- ❌ 未解（沿用 11）：出局结算"领地分"口径（搁置）、击杀归属（搁置）、**轨迹线同步**（现在有 C 库这条正路了）。
+- 服务端 TODO：托管跑 AI、结算页个人战绩、团战随机化/组队随机 + `--team-fixed`、`C2F #5`、死代码、KCP、`MatchMode`、World 社交/组队。
+
+## 3. 运行 / 环境（本轮经验）
+- **MuMu（emulator-5558）不是 AVD**（AVD 列表里没有它）→ 用户自己开着的；OpenCode/本会话重启不会杀 MuMu，但三服会被杀。
+- 三服：version 18080 / world 15062 / field 15063（本轮 field=进程 17648 一直活着）；自测 `python -m server.selftest.smoke_field7`。
+- MT MCP：MuMu 恢复后需 `adb forward tcp:8787 tcp:8787`；本次直接 fetch JSON-RPC 驱动成功（工具集很全：
+  `mt_apk_*` 含 native 反汇编/补丁（keystone）、`mt_file_*`、`mt_zip_*`）。
+- 日志：`adb logcat -s re0hook`；`/data/user/0/<pkg>/files/re0hook.log`（bili 包因硬编码路径写不出，看 logcat）。
+
+## 4. 下次接手推荐顺序
+1. **验证本轮补丁**：进对局 → `hits=` 出现？→ 真人局 peer-kill/圈全场不崩？
+   回滚手段：装回 `re0_1.3.3_face{,_bili}.apk`（再删 `files/modules/libShellClient.so`）。
+2. **线同步 handler（C 版，用 re0hook 这条路）**：hook `CGameConnToField::RegisterMsgCmd@0x389844`（本库可运行时改派发表/追加 id）
+   → `CManorClient::CreateManorLine@0x392B04` → `CManorLine::AddUnit` → `CPlayerClient::SetCurLine@0x394EDC`；
+   服务端在重连/迟到时只给本人下发线格（客户端 TODO (b) 的设计）。
+3. 服务端 TODO 继续（§2）。
+4. 如用户恢复兴趣：出局结算"领地分"口径 / 击杀归属。
+
+## 5. 本轮提交（新→旧）
+- **client `5d09df3`**：re0hook DT_NEEDED 注入打通（patchedD + C 库守卫 + keystone/Unicorn 工具）；CHANGELOG/TODO 记录
+  （含"`files/modules` 是缓存、必须封包"的重要修正）。
+- **server `b256fac`**：TODO 记录注入打通 + 下一步（线同步 handler）。
+- **docs `<待补>`**：本文件。
