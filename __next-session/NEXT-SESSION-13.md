@@ -14,6 +14,20 @@
 - 机制已具备：**re0hook 运行时注入已实测可用**（`hits=1` 证明 Houdini 会执行 C 库运行时写入的代码，见 NEXT-SESSION-12 §6）
   → handler 用 **C 写**（不用手写 ARM）。
 
+## 0.6 首版踩坑（2026-10-10 深夜，给复现者）—— 两个致命细节
+- 首版（server `775345c`）实现 §0.5 后**实测崩/ANR**：客户端 `CGameAppClient_Err_*.log` 出现
+  `Read Data Error,476,639,217`（217=SPlayerContex 长度）+ `Position Not Line` + `CCharacter::SetPixelPos NOT IN Scene`。
+  → **已 revert**（`307c953`/`180618a`），二次实现 `9afadb9`。两个独立根因：
+  1. **`#1` payload 必须 ≤1023 B**：shell 帧 `[u8 sizeHi][u8 sizeLo]` 规定 **`sizeHi≤3`**；首版日志里 `#1` 到 **1028 B**
+     → 客户端按错位解析。→ 二次实现给线格加**总预算 140 格**（3B/格，取线尾、多坑公平），并加超限告警日志。
+  2. **方向掩码不能为 0**：条目第 2 字节 = 首线段方向掩码 `1=(-1,0) 2=(+1,0) 4=(0,+1) 8=(0,-1)`；
+     客户端 `nCells==1` 时在 `0x3891AA` 的位移循环里**找该字节的置位** → 填 0 **死循环 ANR**。
+     → 二次实现按 `cells[0]→cells[1]` 实算（单格默认 2）。
+- 客户端 `#1` 读取序列（`bl 0x265DB0(dst, n)` 顺序，供核对）：
+  `4,4 (u64 sceneID) | 1 | 1 | 4 | 4 | 2 | 1 | 217 (SPlayerContex!) | 1 (条目数)` → 条目循环
+  `[2 oid][1 dir][1 b][1 hasLine][2 nCells] + n×(2 (x,y) + 1 val)` → 之后是道具段 `2 | 24 (SItemContext) | 8 | ...`。
+  ⚠️ `#1` 里竟然还有一个 217B 的玩家 ctx 读取（客户端会读、旧服务端不喂 → 一贯的 `Read Data Error`，**非致命**）。
+
 ## 0.5 ★捷径发现（2026-10-10 深夜）—— `#1` 本来就带"线数据"（**已实现，纯服务端**）
 - 扫 `bl` 引用点：**`CPlayerClient::SetCurLine@0x394EDC` 全程序只有一个调用点 `0x389318`**，
   它位于函数 **`0x388C50` = `#1 AnswerJoinRoomSucceed` 的 handler**（正是 `build_c2.py` 在 `0x388C4C` 挂钩"进房成功清缓冲"的那个
