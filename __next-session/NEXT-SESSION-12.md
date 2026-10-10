@@ -71,8 +71,9 @@
 - 日志：`adb logcat -s re0hook`；`/data/user/0/<pkg>/files/re0hook.log`（bili 包因硬编码路径写不出，看 logcat）。
 
 ## 4. 下次接手推荐顺序
-1. **验证本轮补丁**：进对局 → `hits=` 出现？→ 真人局 peer-kill/圈全场不崩？
-   回滚手段：装回 `re0_1.3.3_face{,_bili}.apk`（再删 `files/modules/libShellClient.so`）。
+1. **~~验证本轮补丁~~ 已验证 ✓**（实机 `hits=1`，见 §6 补记）：运行时补丁机制成立。剩余观察项（低风险）：
+   真人局 peer-kill / 圈全场长跑不崩（服务端原子批 + 本守卫双保险）；`guard=REVERTED!` 若出现说明补丁被覆盖（查谁改的）。
+   回滚手段（如需要）：装回 `re0_1.3.3_face{,_bili}.apk`。
 2. **线同步 handler（C 版，用 re0hook 这条路）**：hook `CGameConnToField::RegisterMsgCmd@0x389844`（本库可运行时改派发表/追加 id）
    → `CManorClient::CreateManorLine@0x392B04` → `CManorLine::AddUnit` → `CPlayerClient::SetCurLine@0x394EDC`；
    服务端在重连/迟到时只给本人下发线格（客户端 TODO (b) 的设计）。
@@ -102,6 +103,12 @@
   打 `hb #n hits=N null-skips=M guard=ok|REVERTED!`（心跳=线程活着；`guard`=补丁是否仍在原位），线程名 `re0hook-hb`；
   顺带修注释里 `*/` 提前闭合的编译坑。重编 `libre0hook.so`（md5 `758f8ae5bae4253fc861375d3930ad47`）→ 重打两包装机
   实测 `hb #0..#5 ... guard=ok` ✓。**→ 仍欠：进对局让 `hits` 增长（Houdini 执行运行时补丁的最终证据）。**
+- **★★运行时补丁实机验证通过**（client 代码 `c4578df`）：用户游玩中 logcat 打出 **`hits=1 null-skips=0 guard=ok`**
+  —— **Houdini 确实执行了运行时写入父库洞穴的 trampoline**（守卫命中、按原路径返回、游戏无异常）。
+  ⇒ "DT_NEEDED + C 库 + 构造器运行时改写"这条机制**成立**（上面那条"仍欠"已清），**不必**退回静态穴 hook；
+  **线同步 handler 可直接用本库 C 环境开发**。同时按用户口径把日志改回**只在变化时输出**（3s 检查线程保留、默认静默；
+  `hb` 无条件心跳只用于一次性确认线程活着、已完成使命）；重编 `libre0hook.so`
+  （md5 `87993e0e9735f40acb3c939e7b4ac31a`）→ 重打两包装机（启动三行后静默 ✓）。
 - **约定更新（`CONTRIBUTING.md`，用户维护）**：① **changelog/todo 与代码分开提交**（"不可能预知提交哈希"）；
   ② **不要用 `files/modules/` 热换**（只是缓存，启动即被 APK 覆盖）；③ APK 包体位置 / MT MCP 8787 / MuMu 环境
   按规定路径（见该文档）。本补记起遵守。
