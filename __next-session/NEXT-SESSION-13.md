@@ -14,16 +14,19 @@
 - 机制已具备：**re0hook 运行时注入已实测可用**（`hits=1` 证明 Houdini 会执行 C 库运行时写入的代码，见 NEXT-SESSION-12 §6）
   → handler 用 **C 写**（不用手写 ARM）。
 
-## 0.5 ★捷径发现（2026-10-10 深夜）—— `#1` 可能本来就带"线数据"
+## 0.5 ★捷径发现（2026-10-10 深夜）—— `#1` 本来就带"线数据"（**已实现，纯服务端**）
 - 扫 `bl` 引用点：**`CPlayerClient::SetCurLine@0x394EDC` 全程序只有一个调用点 `0x389318`**，
   它位于函数 **`0x388C50` = `#1 AnswerJoinRoomSucceed` 的 handler**（正是 `build_c2.py` 在 `0x388C4C` 挂钩"进房成功清缓冲"的那个
-  函数 ✓）。该处上下文是**"逐条读数据 → 建线 → `SetCurLine(player, line)`"** 的循环（循环头 `0x38932A`：计数取 `[sp+0x10]+0xF`；
-  读条目用 `bl 0x265DB0(dst,src,n)`，疑流读取）。
-- ⇒ **客户端本来就会在 `#1` 里重建线并挂到玩家** —— 迟到者/重连者看不到线的真正原因很可能是**服务端 `#1` 载荷里没有（或没带全）线数据**。
-- ⇒ **方案优先级改为**：① 逆 `#1` 载荷的"线段"布局 → 服务端 `responses.py` 的 `#1` 构造器填上"各玩家当前线格"
-  （= `sess.trail`），**可能完全不需要客户端补丁**；② 若 `#1` 结构难填，再回到 §2 的 `#0x40` 注入 handler 方案。
-- 静态描述符表另发现：`0x3F000` 起每 **16B** `{handler|1, size, const(0xC0012/0xC0022), mangled 名指针}`（按**链接顺序**、
-  非 id 顺序）—— 可用来快速核对"某 handler 的声明消息长度"。
+  函数 ✓）。
+- **条目布局（已逐条确认）**：`[u16 objectID][u8 a][u8 b][u8 hasLine][u16 nCells] + nCells×(u8 x,u8 y,u8 val)`；
+  循环 `0x389142`：读 u16 → `GetPlayerByObjectID(0x3365C4)`；读 3 个 u8（a/b/**hasLine**）；读 u16 nCells；
+  逐格读 `2B(x=低,y=高) + 1B val` → **首格** `CreateManorLine(0x33DEC4)(…, player, unit)`、**其余格** `line->vtable[+0x14](unit,0)`；
+  收尾 `hasLine != 0` → `SetCurLine(player, line)`(`0x394EDC`)。读流用 `bl 0x265DB0(dst,src,n)`。
+- **根因（已确认）**：服务端旧 `build_manor_entries()` 把 `TEAM_COLORS[idx]`（非 0）填在 **`hasLine`** 位、nCells=0
+  → 客户端对**每个坑位** `SetCurLine(player, NULL)` = **把线清掉** ⇒ "重连/迟到者看不到在画的线" ✓。
+- ⇒ **已按"纯服务端"实现**（server `775345c`，`2026-10-10`）：`build_manor_entries(line_cells)` → `hasLine=1` + `sess.trail`
+  （3B/格，`val=1` 暂猜）；入局处按 `MATCH.reals` 收集 trail 传入。自测 **case43**（43 例全过）；field 已重启。
+- 静态描述符表另发现：`0x3F000` 起每 **16B** `{handler|1, size, const(0xC0012/0xC0022), mangled 名指针}`（按**链接顺序**、非 id 顺序）。
 
 ## 1. 客户端侧逆向结论（capstone 复核，文件偏移=VA，arm32 Thumb-2）
 | 项 | 结论 |
@@ -37,8 +40,8 @@
 | 派发表 | `GetMsgFunction()@0x3889C4` = 懒初始化单例（返回容器：`+0/+4/+8` = vector begin/end/cap，**元素 20B**）；`RegisterMsgCmd<T>@0x389844` **按 id 稠密注册**且**断言 `size==id`**（见 `cmp r3,#1/#2…` + 报错函数 `0x389704`）→ 新 id 只能在游戏全部注册完后**追加/改写** |
 
 ## 2. 实现计划（下一会话照做）
-0. **先试捷径（§0.5）**：逆 `#1` 载荷线段 → 服务端把 `sess.trail` 填进 `#1` → 迟到者/重连者直接看到线
-   （若成立，下面 1~2 的客户端补丁可省）。
+0. ✅ **捷径已实现**（§0.5，server `775345c`）：`#1` manor 条目发 `hasLine=1 + sess.trail` → **待实测**
+   （双端：一方画线、另一方入局/重连是否可见）。客户端 `#0x40` handler **降级为兜底**（暂不做）。
 1. **先补两条逆向（1~2 条命令/一次真机探针即可）**：
    - **objectID → `CPlayer*`** 的查表（线索：`#2` handler `0x3883A4` 内部；或 director(`CGameAppClient::Inst()+828`)/
      `CGameSceneClient` 的玩家数组按 id 查找）；
