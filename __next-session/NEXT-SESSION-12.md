@@ -84,3 +84,19 @@
   （含"`files/modules` 是缓存、必须封包"的重要修正）。
 - **server `b256fac`**：TODO 记录注入打通 + 下一步（线同步 handler）。
 - **docs `dda2525`**：本文件（`__next-session/NEXT-SESSION-12.md`；§5 哈希即本文提交）。
+
+## 6. 补记（2026-10-10 夜后）—— 规则B 修正 + re0hook 双包通用 + 新约定
+
+- **完胜规则B（全灭 zhuWin）门槛修正**（server 代码 `ab51431` / 记录 `d34f1c0`）：
+  用户口径——该规则**仅"全场唯一真人"时有效**；**≥2 真人时作废**。原型就是官方速通"1 真人 + 3 人机"
+  （两 AI 互撞死、玩家补掉最后一个 AI）。此前（`9f42e5c`）≥2 真人时"其他人只是死亡（重生 CD、几秒后复活）"
+  会被误判为完胜 → 实测：**屠场者收到结算、其余被杀真人收不到、还留在局里继续打**。
+  修：LIMIT 分支规则B 加 `_real_n == 1`（已入场未结算真人会话数）；规则A（出局完胜）不受影响。
+  自测加 **case42** 回归（1真人→胜 / 2真人→作废）→ **42 例全过**。**待复测：≥2 真人互杀到底的场景**。
+- **re0hook 标记文件路径双包通用**（client 代码 `fa9bf16` / 记录 `fef8421`）：`MARKER_PATH` 从写死 `com.shandagames.bop`
+  改为读 `/proc/self/cmdline` 首段拼 `/data/user/0/<包名>/files/re0hook.log`（拿不到则只打 logcat）。
+  重编 `libre0hook.so`（md5 `190ba220f0c3b4c3f69d88723500d389`）→ 重打 `re0_1.3.3_hook{,_bili}.apk`（同签名）→
+  两包装机 + 起 bop 实测：库加载 ✓ / `loaded`/`guard installed` ✓ / 标记文件正常 ✓。
+- **约定更新（`CONTRIBUTING.md`，用户维护）**：① **changelog/todo 与代码分开提交**（"不可能预知提交哈希"）；
+  ② **不要用 `files/modules/` 热换**（只是缓存，启动即被 APK 覆盖）；③ APK 包体位置 / MT MCP 8787 / MuMu 环境
+  按规定路径（见该文档）。本补记起遵守。
