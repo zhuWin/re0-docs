@@ -107,11 +107,33 @@
   APK：`re0_1.3.3_face{,_bili}.apk`（已安装、已清缓存）。
 - **docs**：`f7a882b`（NEXT-SESSION-7 最新 APK 更正 + 自测路径）等。
 
+## 5b. 2026-10-10 续（对撞优先级 + 限时赛/FFA 首版 + 首测问题）
+
+1. **空地对撞"随机死一个"修复**（`c5593eb`）：逐格判定里**对撞优先于撞线**——撞人踩到的"对方当前格"必然也在其
+   `trail_set`，先判撞线只会杀线主。自测 case30 断言该顺序。
+2. **限时赛 / FFA（nRoomType=1）首版**（`485dfcd`）：
+   - World：按连接 `CCreateTeam.nType` 分派；`eMRT_Limit(0)` → 写 `saves/field_mode.json{mode:1}` + **立刻** `#17`+`#4`
+     （**无匹配队列/无预备窗**）；`eMRT_Team(1)` → 原预备窗+roster（并写 `{mode:0}`）。
+   - Field `_apply_mode()`：限时=**10 人各自一方**（`colourtable.txt` 取色、10 出生点、`SLOT_TEAM[i]=i-1`、
+     `TEAM_HALF=0` 每人 1 格）、**240s**、**随时可进满 10 才拒**、真人顶替占位 AI、**AI 渐增**
+     （`_limit_ai_ramp` 按 `scene_list.xml` aiconfig 时间线，上限 9）、`eval_teams_out` 不判灭队、结算按**个人名次**。
+3. **首测修复**（`485dfcd` 后追加）：初始领地 1 格；`LIMIT_COLORS` 重排（不先用团战 1/3/7）；
+   `_kill_broadcast` 限时赛对**真人**不发延迟 destroy（`HACKHACK 2610101000`，避免 `CManor::RemovePlayer`
+   清掉"一人一旗"的整面领地）。
+4. **首测未解决（下一轮优先）**：
+   - [ ] **新进场者 ↔ 在场者**互相看不到对方的**新旗领地 / 轨迹线**（`#1` 只发本人；需 `#17` 补旗 + 轨迹同步方案）。
+   - [ ] **重生后的真人攻击第二个真人 → 双方客户端崩溃**（疑旧 Houdini 崩溃复现 → 需 `adb logcat -b crash`）。
+   - [ ] 观战方残留轨迹线（上条 HACKHACK 的代价）。
+   - [ ] aiconfig 的 AI `nID`（11/25/35）未下发；客户端是否自建 AI（重复）待观察。
+   - [ ] 团战侧**未回归测试**（`--team-split` 应只影响 nRoomType=2 —— 已确认：World 只在团战路径用 roster 策略、
+     Field `_apply_mode(MODE_LIMIT)` 覆盖占坑顺序）；`nRoomType=8/10`（私人团战/团战赛事）需预留"World 定队+成员"。
+
 ## 5. 下次接手推荐顺序
 
-1. **先跑一遍用户测试清单**（本轮已过：队伍归属/颜色/排行榜 ✓、撞线切割 ✓、对撞双亡 ✓、击杀动画 ✓、
-   灭队即时结算 ✓、完胜 ✓、踢人 ✓、表情 ✓）；**待测**：满员提前关窗、表情三类分别触发。
-2. **真人限时赛（nRoomType=1）**：按服务端 TODO 规格实现（`MatchMode` 抽象 + World/Field 分支 + AI 渐增 + 倒计时）。
-3. `jinengjiacheng` HUD 肉眼验证 → 不亮再深挖。
-4. 杂项：`C2F #5 ExitRoom`、`C2F #3` 语义、死代码清理、KCP 小项。
-5. 重合崩溃：有真 ARM 环境再复现（否则保持"已由对撞击杀规避"的现状即可）。
+1. **限时赛/FFA 收尾（最高优先，见 §5b-4）**：① 崩溃（重生后攻击真人 → 双方崩 → 抓 `adb logcat -b crash`）；
+   ② 新旗领地/轨迹线互不可见（`#17` 补旗 + 轨迹同步方案）；③ 观战方残留轨迹线（"只清轨迹"消息或客户端补丁）；
+   ④ AI nID 下发 / 是否重复；⑤ 复测"初始领地 1 格 + 死亡后领地保留"。
+2. **团战回归**：确认 `--team-split` 只影响 nRoomType=2（已确认代码路径），并复测团战全流程未回归。
+3. 其余：`jinengjiacheng` HUD 肉眼验证；`C2F #5 ExitRoom`；`C2F #3` 语义；死代码清理；KCP 小项；
+   `nRoomType=8/10` 预留（World 定队+成员 → roster 带 team_id）。
+4. 重合崩溃（团队战那类）：有真 ARM 环境再复现（否则保持"已由对撞击杀规避"的现状）。
