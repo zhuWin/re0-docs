@@ -83,4 +83,4 @@
 - **client `5d09df3`**：re0hook DT_NEEDED 注入打通（patchedD + C 库守卫 + keystone/Unicorn 工具）；CHANGELOG/TODO 记录
   （含"`files/modules` 是缓存、必须封包"的重要修正）。
 - **server `b256fac`**：TODO 记录注入打通 + 下一步（线同步 handler）。
-- **docs `<待补>`**：本文件。
+- **docs `dda2525`**：本文件（`__next-session/NEXT-SESSION-12.md`；§5 哈希即本文提交）。
