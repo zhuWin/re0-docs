@@ -99,6 +99,6 @@ adb -s <SERIAL> shell "curl -s -m 5 -o /dev/null -w 'HTTP %{http_code}\n' http:/
 - `docs/client-repack.md`（改包）
 - `docs/network-setup.md`（网络：NAT / 固定 `10.0.2.2` / adb / MT MCP）
 - `docs/playerdb-schema.md`（存档结构）
-- `docs/__next-session/NEXT-SESSION-11.md`（**最新交接**；旧的 1~10 同目录）
+- `docs/__next-session/NEXT-SESSION-13.md`（**最新交接**：轨迹线同步 A2 逆向完成、实现待做；12=re0hook 注入打通；旧的 1~11 同目录）
 - `docs/native-toolchain.md`（Native 工具链：编译 armeabi-v7a / Android bionic .so）
 - 开发过程与坑：`Re0_dedicated_server/changelog.md`（最新在最上）
