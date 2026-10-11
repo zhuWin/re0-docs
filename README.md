@@ -2,6 +2,10 @@
 
 粉刷匠大作战 v1.3.3（Gamma 引擎，ARM32）服务端重实现的逆向资料。
 
+部分文档可能会过时，我会尽量维护，但很多时候事与愿违
+
+**现追增专题目录，部分比较难啃的难关与坑点可以在additional-research呈现**
+
 | 文档 | 内容 |
 | --- | --- |
 | [world-protocol.md](world-protocol.md) | World 主服务器协议：Gamma shell 帧格式、连接/登录时序、`CValidateClient`、原生 `CW2C_ValidateResult` / `SyncServerTime` / `NotifyMonthChanged`、消息 ID 分配 |
