@@ -87,6 +87,47 @@ re0hook : line-sync installed: slot=24 count=31        ← ★槽位装好（表
 4. 服务端只在 join 末尾发一次；若重连仍缺线，考虑再加"定期/事件重发"。
 5. 帧上限：单包 ≤1023B（本项目 `sizeHi<=3`）；线长超预算时按"最近 N 格"截断（日志有记录）。
 
+## 6. ★最终实现 + 修复记录（2026-10-11 15:10，用户实测确认成功）
+
+**结论：`#24 LineSync` 路线成立，轨迹线已同步 ✓**（用户 2026-10-11 确认）。
+
+### 6.1 一路上撞到的 4 个坑（都记下来，别再踩）
+| # | 现象 | 根因 | 正解 |
+|---|---|---|---|
+| 1 | **重连瞬间双端崩溃**，`recv signal 4`(SIGILL) | C 里用**函数指针**调父库（全 Thumb）时地址没置 `bit0` → CPU 按 ARM 译码 | 统一 `PARENT_FN(off) = (base+off) \| 1u`；**本库自己的 C 函数不要 `\|1`** |
+| 2 | `applied=0 skip=2 why=2` | 我校验"对象指针在父库映射区间" —— 但 `scene/player/manor` 是**堆对象** | 只校验 **vptr**（vtable 在 .so 数据段）在区间内 |
+| 3 | **线看不到** + 一移动就 `signal 11 fault 0xe` | 线格打包写成 `x\|(y<<8)`；`GetLineUnit` 收的是 **`TVector2<short>`（x 低16位 / y 高16位）** → 所有格被裁到同一格 → `u0==u1` → 线成**空/自环链** | 打包 **`x \| (y<<16)`** |
+| 4 | （潜在）首格 peer 取错 | `CManorLine::AddUnit(unit, peer=NULL)` 在**空链**上 `GetLast()==NULL` → `*(WORD*)(NULL+14)` = **fault 0xe** | 首格必须给 **非空 peer**，且**不能是线内第二格**（否则重复加入）：用 **外推的"线的上一格"** `c0-(c1-c0)`，越界退化 |
+
+### 6.2 最终 handler 流程（地址 = 父库偏移，调用时 `|1`）
+```
+scene  = *(CGameAppClient::Inst()@0x385940 + 824)
+player = CGameScene::GetCharacterByID@0x3365C4(scene, oid)         // 空 → skip
+manor  = *(player + 292)                                           // vptr 校验
+u0     = CGameScene::GetLineUnit@0x336672(scene, c0.x | c0.y<<16)   // ★任意格都有 unit（预分配）
+peer   = CGameScene::GetLineUnit@0x336672(scene, pv.x | pv.y<<16)   // pv = c0-(c1-c0)，越界 → c1
+line   = CManor::CreateLineFromCrossPos@0x33DEC4(manor, player, peer, u0)
+for i in 1..n-1:  CManorLineClient::AddUnit@0x392CE4(line, ui, 0);  CManorUnit::SetValuation@0x33DC04(ui, 3)
+CPlayerClient::SetCurLine@0x394EDC(player, line)
+```
+（`GetManorUnit@0x33661C` 兜底已**移除**：实测 line 表任意格都非空，无需兜底，避免 unit 类型混用。）
+
+### 6.3 实测日志（成功）
+```
+line-sync: applied=2 skip=0 (total=2) | diag oid=1 nc=60 why=0
+    u0=0xbb552490 peer=0xbb552250 c0=(18,13) c1=(19,13) pv=(17,13)
+```
+`applied=2`（两条线都建成）、`u0 != peer`（不同格不同 unit ✓）、之后无新 tombstone（最新仍是 14:33 那次旧崩溃）。
+
+### 6.4 打包约定（用户 2026-10-11 指示）
+- **以 `re0_apks/` 里 mtime 最新的包为基线**重封，避免吞掉手改；**bop/bili 两个都封、都装**。
+- 用户手改的 `overlay/lua/etc/logo0.jpg` → APK 的 **`assets/etc/logo0.jpg`**（已确认映射正确）。
+
+### 6.5 仍未做
+- **清线**（线被消费/切断 → 撤格）：重连方可能看到已填掉的旧线残留。
+- `#24` 只在入局/重连发一次；是否需要事件式增量补发待观察。
+- **重连全量 resync**（用户报的"AI/角色位置、领地颜色不同步、已出局 AI 假重生"）——服务器侧，见 server `changelog.md` 2026-10-11（14:05）条目。
+
 ## 5. 测试步骤（复测用）
 1. 两端进场（限时赛最快）：A 先跑出一条**明显**的轨迹线并**停在半路**（别闭合）；
 2. B **掐线重连**（或让 B 后进/迟到）→ **B 应能立刻看到 A 那条线**；
