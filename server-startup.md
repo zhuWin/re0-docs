@@ -10,7 +10,7 @@ D:\粉刷匠大作战\2608新的逆向计划！\V3-1.3.3\Re0_dedicated\Re0_dedic
 > 下面的 `<HOST>` 直接用 **`10.0.2.2`**（不要再查 WLAN）；设备 adb = `127.0.0.1:16448`（实例 2）。
 > 详见 [`network-setup.md`](network-setup.md)。
 
-## 1. 三个进程（各自一个终端；**日志已内置**，无需 shell 重定向）
+## 1. 三个进程
 
 > `<PY>` = 带 Private 防火墙放行的解释器，如 `& 'D:\ai\svc-fusion\project\.conda\python.exe'`（见 §6）。
 > 在**本仓库根目录**执行；`logs/` 已在 `.gitignore` 内。
@@ -58,13 +58,7 @@ Test-NetConnection 127.0.0.1 -Port 15062            # World
 日志：`Re0_dedicated_server\logs\<server>\<server>_yyyyMMdd_HHmmss.log`（**服务端启动时自建**，2026-10-09 起）；
 `python -u` 无缓冲 + 每条即时 flush，崩溃不丢。历史日志曾在 `_agent-sandbox-network\`（已弃用该位置）。
 
-## 4. 存档 / 关键文件
-
-- 玩家存档：`Re0_dedicated_server\saves\<账号>.bin`（World 落盘，重启不丢）
-- Field 用的角色快照：`saves\<accountID>.ctx`（217B `SPlayerContex`，World 登录/改技能时写）
-- 配置解包：`_agent-sandbox\gx_dump\`
-
-## 6. 常见坑：Windows 防火墙（设备连不上服务）
+## 4. 常见坑：Windows 防火墙（设备连不上服务）
 
 现象：设备能 `ping` 通主机，但 TCP 到 `18080/15062` 超时、版本检查报"网络连接失败"。
 
@@ -85,12 +79,6 @@ Test-NetConnection 127.0.0.1 -Port 15062            # World
 ```powershell
 adb -s <SERIAL> shell "curl -s -m 5 -o /dev/null -w 'HTTP %{http_code}\n' http://<HOST>:18080/"
 ```
-
-## 7. 时间同步（重要）
-
-登录包 `ValidateResult` 的 `serverNatureTime` **必须放在 `+14`（u64）**，`+10` 是 i32 `zoneTime`。
-写错会让客户端 `SetNatureTime` 拿到垃圾值，`#76 SyncServerTime` 与本地时间差几十亿 ms
-→ 客户端把游戏时间倍率顶到 20×，**整个游戏快进**。详见 `world-protocol.md §5`。
 
 ## 5. 协议文档
 
