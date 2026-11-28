@@ -78,7 +78,9 @@ struct.pack_into("<I", d, dynstr_sh + 20, new_strsz)   # Elf32_Shdr.sh_size
   bionic 只是按文件区间 mmap，不检查节重叠；
 - 旧 bionic 走 `DT_STRSZ`，新 bionic 走 `.dynstr.sh_size`，两者保持一致。
 
-产物 `libShellClient.patchedD.so` 新 md5：`86e1cb9a16953d61c3be7fb404b57f5d`。
+产物 `libShellClient.patchedD.so` 新 md5：`86e1cb9a16953d61c3be7fb404b57f5d`
+（仅含本修复的构建；之后同一 `patchedD` 又加了 `IsDebug`→1，当前 md5 为
+`70403f9509e56310a58ba70f20a1513d`，loader 相关字节不变）。
 
 ## 5. 静态验证
 
