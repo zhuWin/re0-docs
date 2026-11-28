@@ -66,10 +66,16 @@ toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi21-clang.cmd
   `D:\Android\Sdk\ndk\30.0.16248370\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe -h libre0hook.so`（看 Class/Machine）、
   `llvm-objdump.exe -d`（看 `svc` 序列与 `.init_array`）；亦可沿用 MSYS2 `C:\msys64\ucrt64\bin\readelf.exe`。
 - 放置：打进 APK 的 `lib/armeabi-v7a/libre0hook.so` → 装机后落到 app 的 native 库目录（bionic 对裸名 `DT_NEEDED` 可搜到）。
-- 注入：给 `libShellClient.so` 的 `.dynamic` 追加一条 **`DT_NEEDED libre0hook.so`**（名字写进 `.dynstr` 尾部 padding）。
+- 注入：给 `libShellClient.so` 的 `.dynamic` 追加一条 **`DT_NEEDED libre0hook.so`**（名字写进 code cave，
+  同时放宽 `DT_STRSZ` 与 `.dynstr` 节头 `sh_size` —— Android 12+ bionic 以后者为准，只改前者会在
+  `linker_phdr.cpp:193 get_string` 处 abort）。
 
 ## 4. 注入要点（回顾，见客户端 TODO §"没有可用 code cave"）
 - 追加 `DT_NEEDED` **必须保留 `DT_NULL` 终止**、条目数够，否则**加载器直接拒载**（游戏起不来）。
+- **Android 12+ bionic 的 strtab 口径**：`.dynamic` 节头 `sh_link` → `.dynstr` 节头 `sh_size`。
+  只放宽 `DT_STRSZ` 不够；新字符串索引必须同时 `< .dynstr.sh_size`，否则
+  `linker_phdr.cpp:193 get_string CHECK 'index < strtab_size_' failed` → SIGABRT。
+  用 `re0hook/tools/verify_so.py` 静态校验（同时检查旧 `DT_STRSZ` 口径）。
 - 构造函数**先于**被依赖库自身的初始化执行（对我们"运行前打补丁"是优点）。
 - 补丁手段：`mprotect(页, RWX)` 后写字节（守卫 / 装消息 handler / 挂钩子），再恢复页保护。
 - ⚠️ 这是"**以后**解决**归属/轨迹线同步**等问题"的路线；在此之前**服务端能做的先做**。
